@@ -1,0 +1,54 @@
+# 12-a DataHub 依赖（chart datahub-prerequisites-0.3.1：MySQL + OpenSearch + KRaft Kafka）
+# release 名必须是 prerequisites，否则 datahub chart 找不到它
+
+elasticsearch:
+  enabled: false
+global:
+  imageRegistry: harbor:443
+kafka:
+  controller:
+    resources:
+      limits:
+        cpu: 500m
+        memory: 1Gi
+      requests:
+        cpu: 250m
+        memory: 512Mi
+  enabled: true
+mysql:
+  enabled: true
+  primary:
+    resources:
+      limits:
+        cpu: 500m
+        memory: 1Gi
+neo4j:
+  enabled: false
+opensearch:
+  enabled: true
+  global:
+    dockerRegistry: harbor:443/
+  image:
+    repository: hub/opensearch
+  opensearchJavaOpts: -Xms512m -Xmx512m
+  persistence:
+    image: hub/busybox
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1536Mi
+    requests:
+      cpu: 250m
+      memory: 1Gi
+  securityconfig:
+    enabled: false
+  serviceMonitor:
+    enabled: false
+  sysctlInit:
+    image: hub/busybox
+opensearch3:
+  enabled: false
+  securityconfig:
+    enabled: false
+  serviceMonitor:
+    enabled: false

@@ -1,0 +1,30 @@
+# 08 Trino 435（chart trino-1.45.0）
+# helm install trino trino/trino -n trino -f manifests/helm-values/trino.yaml
+# 三个 catalog：iceberg(REST) / postgresql / memory；S3 走 MinIO，region 必须给 us-east-1
+# 注意：trino-worker 的 nodeSelector（钉到 node2）是安装后用 scripts/patch-scheduling.sh 打的，
+#       不在 values 里——因为它是"这台机器内存不够"的临时妥协，不属于组件标准配置。
+
+catalogs:
+  iceberg: |
+    connector.name=iceberg
+    iceberg.catalog.type=rest
+    iceberg.rest-catalog.uri=http://iceberg-rest.iceberg.svc.cluster.local:8181
+    fs.native-s3.enabled=true
+    s3.region=us-east-1
+    s3.endpoint=http://minio.minio.svc.cluster.local:9000
+    s3.path-style-access=true
+    s3.aws-access-key=admin
+    s3.aws-secret-key=minio12345
+  memory: |
+    connector.name=memory
+  postgresql: |
+    connector.name=postgresql
+    connection-url=jdbc:postgresql://pg-postgresql.postgresql.svc.cluster.local:5432/platform
+    connection-user=platform
+    connection-password=plat@2026
+image:
+  registry: harbor:443
+  repository: hub/trinodb/trino
+  tag: 435
+server:
+  workers: 1

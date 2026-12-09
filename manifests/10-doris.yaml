@@ -1,0 +1,251 @@
+# 10 Doris 2.1.6：doris-operator + DorisCluster CR（FE 1 副本 / BE 1 副本）
+# 先装 operator，再 apply CR；CRD 必须用 kubectl create（apply 会超 262144B 注解上限）：
+#   kubectl create -f https://raw.githubusercontent.com/selectdb/doris-operator/master/config/crd/bases/doris.selectdb.com_dorisclusters.yaml
+# 教程：tutorials/10-doris.md
+
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/created-by: doris-operator
+    app.kubernetes.io/part-of: doris-operator
+  name: doris-operator-service
+  namespace: doris
+spec:
+  internalTrafficPolicy: Cluster
+  ports:
+  - name: https
+    port: 443
+    protocol: TCP
+    targetPort: 9443
+  selector:
+    app.kubernetes.io/created-by: doris-operator
+    app.kubernetes.io/instance: doris-operator
+    app.kubernetes.io/name: deployment
+    app.kubernetes.io/part-of: doris-operator
+    control-plane: doris-operator
+  sessionAffinity: None
+  type: ClusterIP
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  labels:
+    app.kubernetes.io/component: rbac
+    app.kubernetes.io/created-by: doris-operator
+    app.kubernetes.io/instance: leader-election-role
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: role
+    app.kubernetes.io/part-of: doris-operator
+  name: leader-election-role
+  namespace: doris
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - ''
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/component: rbac
+    app.kubernetes.io/created-by: doris-operator
+    app.kubernetes.io/instance: leader-election-rolebinding
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: rolebinding
+    app.kubernetes.io/part-of: doris-operator
+  name: leader-election-rolebinding
+  namespace: doris
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: leader-election-role
+subjects:
+- kind: ServiceAccount
+  name: doris-operator
+  namespace: doris
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/created-by: doris-operator
+    app.kubernetes.io/instance: doris-operator
+    app.kubernetes.io/name: deployment
+    app.kubernetes.io/part-of: doris-operator
+    control-plane: doris-operator
+  name: doris-operator
+  namespace: doris
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 0
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      control-plane: doris-operator
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/default-container: doris-operator
+      labels:
+        app.kubernetes.io/created-by: doris-operator
+        app.kubernetes.io/instance: doris-operator
+        app.kubernetes.io/name: deployment
+        app.kubernetes.io/part-of: doris-operator
+        control-plane: doris-operator
+    spec:
+      containers:
+      - args:
+        - --leader-elect
+        command:
+        - /dorisoperator
+        env:
+        - name: ENABLE_WEBHOOK
+          value: 'false'
+        - name: OPERATOR_NAMESPACE
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.namespace
+        - name: OPERATOR_NAME
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.name
+        - name: SERVICE_NAME
+          value: doris-operator-service
+        image: harbor:443/hub/selectdb/doris-operator:24.2.0
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /healthz
+            port: 8081
+            scheme: HTTP
+          initialDelaySeconds: 15
+          periodSeconds: 20
+          successThreshold: 1
+          timeoutSeconds: 1
+        name: dorisoperator
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /readyz
+            port: 8081
+            scheme: HTTP
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources:
+          limits:
+            cpu: '1'
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /tmp/k8s-webhook-server/serving-certs
+          name: cert
+          readOnly: true
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext:
+        runAsNonRoot: true
+      serviceAccount: doris-operator
+      serviceAccountName: doris-operator
+      terminationGracePeriodSeconds: 10
+      volumes:
+      - name: cert
+        secret:
+          defaultMode: 420
+          secretName: doris-operator-secret-cert
+---
+apiVersion: doris.selectdb.com/v1
+kind: DorisCluster
+metadata:
+  name: doris
+  namespace: doris
+spec:
+  beSpec:
+    image: harbor:443/hub/selectdb/doris.be-ubuntu:2.1.6
+    limits:
+      cpu: '4'
+      memory: 6Gi
+    persistentVolumes:
+    - mountPath: /opt/apache-doris/be/storage
+      name: doris-storage
+      persistentVolumeClaimSpec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 50Gi
+    replicas: 1
+    requests:
+      cpu: '2'
+      memory: 3Gi
+    systemInitialization:
+      initImage: harbor:443/hub/selectdb/alpine:latest
+  feSpec:
+    electionNumber: 1
+    image: harbor:443/hub/selectdb/doris.fe-ubuntu:2.1.6
+    limits:
+      cpu: '2'
+      memory: 2Gi
+    persistentVolumes:
+    - mountPath: /opt/apache-doris/fe/doris-meta
+      name: doris-meta
+      persistentVolumeClaimSpec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 20Gi
+    replicas: 1
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    systemInitialization:
+      initImage: harbor:443/hub/selectdb/alpine:latest

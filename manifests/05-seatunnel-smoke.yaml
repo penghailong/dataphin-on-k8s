@@ -1,0 +1,64 @@
+# 05 SeaTunnel 冒烟作业：FakeSource(16 行) -> Console
+# 用途：只验证「镜像能起、seatunnel.sh 能跑、K8S Job 能正常结束」，不写任何存储，
+#       因此可以无限次重跑，不会污染 Iceberg 里的数据。真正的入湖作业见教程 05 Step 6。
+# 教程：tutorials/05-seatunnel.md（Step 4 ~ Step 5）
+#
+# 执行：kubectl apply -f 05-seatunnel-smoke.yaml
+# 查看：kubectl -n seatunnel get jobs
+#       kubectl -n seatunnel logs job/st-smoke --tail=20
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: st-smoke
+  namespace: seatunnel
+data:
+  smoke.conf: |
+    env {
+      parallelism = 1
+      job.mode = "BATCH"
+    }
+    source {
+      FakeSource {
+        plugin_output = "fake"
+        row.num = 16
+        schema = {
+          fields {
+            id = "int"
+            name = "string"
+            score = "double"
+          }
+        }
+      }
+    }
+    sink {
+      Console {}
+    }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: st-smoke
+  namespace: seatunnel
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: seatunnel
+          image: harbor:443/hub/apache/seatunnel:2.3.8
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              mkdir -p /opt/seatunnel/logs /tmp/st
+              cp /cfg/smoke.conf /tmp/st/
+              ./bin/seatunnel.sh --config /tmp/st/smoke.conf -m local
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits:   { cpu: "1",  memory: 1Gi }
+          volumeMounts:
+            - { name: cfg, mountPath: /cfg }
+      volumes:
+        - name: cfg
+          configMap: { name: st-smoke }

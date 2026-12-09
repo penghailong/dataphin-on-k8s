@@ -1,0 +1,134 @@
+# 02 PostgreSQL 15.6：各组件元数据库（StatefulSet + Secret + 两个 Service）
+# 注意：Secret 里是演示密码（wo307044），生产请换。
+# 来源：本集群 kubectl get -o yaml 导出后清理（去掉 uid/resourceVersion/status/managedFields）
+# 用法：kubectl apply -f manifests/02-postgresql.yaml
+
+apiVersion: v1
+data:
+  POSTGRES_PASSWORD: d28zMDcwNDQ=
+kind: Secret
+metadata:
+  name: pg-secret
+  namespace: postgresql
+type: Opaque
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pg-headless
+  namespace: postgresql
+spec:
+  internalTrafficPolicy: Cluster
+  ports:
+  - name: tcp-pg
+    port: 5432
+    protocol: TCP
+    targetPort: 5432
+  selector:
+    app: pg-postgresql
+  sessionAffinity: None
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pg-postgresql
+  namespace: postgresql
+spec:
+  externalTrafficPolicy: Cluster
+  internalTrafficPolicy: Cluster
+  ports:
+  - name: pg
+    nodePort: 30432
+    port: 5432
+    protocol: TCP
+    targetPort: 5432
+  selector:
+    app: pg-postgresql
+  sessionAffinity: None
+  type: NodePort
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: pg-postgresql
+  namespace: postgresql
+spec:
+  podManagementPolicy: OrderedReady
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: pg-postgresql
+  serviceName: pg-headless
+  template:
+    metadata:
+      labels:
+        app: pg-postgresql
+    spec:
+      containers:
+      - env:
+        - name: POSTGRES_USER
+          value: postgres
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: POSTGRES_PASSWORD
+              name: pg-secret
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
+        - name: TZ
+          value: Asia/Shanghai
+        image: harbor:443/hub/library/postgres:15.6
+        imagePullPolicy: IfNotPresent
+        name: postgresql
+        ports:
+        - containerPort: 5432
+          name: tcp-pg
+          protocol: TCP
+        readinessProbe:
+          exec:
+            command:
+            - pg_isready
+            - -U
+            - postgres
+            - -h
+            - 127.0.0.1
+          failureThreshold: 3
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          successThreshold: 1
+          timeoutSeconds: 3
+        resources:
+          limits:
+            memory: 1Gi
+          requests:
+            cpu: 200m
+            memory: 512Mi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /var/lib/postgresql/data
+          name: data
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+  updateStrategy:
+    rollingUpdate:
+      partition: 0
+    type: RollingUpdate
+  volumeClaimTemplates:
+  - apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 10Gi
+      storageClassName: local-path
+      volumeMode: Filesystem

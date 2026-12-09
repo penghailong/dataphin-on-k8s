@@ -1,0 +1,109 @@
+# 14 监控（chart kube-prometheus-stack-48.3.3）
+# 关键项：prometheusOperator.tls.enabled=false（否则 admission webhook 起不来）
+#         global.imageRegistry 必须留空（否则镜像前缀被覆盖）
+
+alertmanager:
+  alertmanagerSpec:
+    image:
+      registry: quay.m.daocloud.io
+      repository: prometheus/alertmanager
+      tag: v0.25.0
+    replicas: 1
+    resources:
+      limits:
+        cpu: 200m
+        memory: 128Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+defaultRules:
+  create: true
+fullnameOverride: kps
+grafana:
+  adminPassword: prom-operator
+  image:
+    repository: docker.m.daocloud.io/grafana/grafana
+    tag: 10.0.3
+  persistence:
+    enabled: false
+  resources:
+    limits:
+      cpu: 500m
+      memory: 300Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+  sidecar:
+    image:
+      repository: quay.m.daocloud.io/kiwigrid/k8s-sidecar
+      tag: 1.24.6
+  testFramework:
+    enabled: false
+kube-state-metrics:
+  image:
+    registry: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/registry.k8s.io
+    repository: kube-state-metrics/kube-state-metrics
+    tag: v2.9.2
+  resources:
+    limits:
+      cpu: 200m
+      memory: 128Mi
+kubeControllerManager:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeScheduler:
+  enabled: false
+prometheus:
+  prometheusSpec:
+    image:
+      registry: quay.m.daocloud.io
+      repository: prometheus/prometheus
+      tag: v2.45.0
+    podMonitorSelectorNilUsesHelmValues: false
+    replicas: 1
+    resources:
+      limits:
+        cpu: 1
+        memory: 1536Mi
+      requests:
+        cpu: 300m
+        memory: 768Mi
+    retention: 3d
+    retentionSize: 3GB
+    serviceMonitorSelectorNilUsesHelmValues: false
+    thanos: {}
+prometheus-node-exporter:
+  image:
+    registry: quay.m.daocloud.io
+    repository: prometheus/node-exporter
+    tag: v1.6.0
+  resources:
+    limits:
+      cpu: 200m
+      memory: 64Mi
+prometheusOperator:
+  admissionWebhooks:
+    enabled: false
+    patch:
+      enabled: false
+  image:
+    registry: quay.m.daocloud.io
+    repository: prometheus-operator/prometheus-operator
+    tag: v0.66.0
+  prometheusConfigReloader:
+    image:
+      registry: quay.m.daocloud.io
+      repository: prometheus-operator/prometheus-config-reloader
+      tag: v0.66.0
+  resources:
+    limits:
+      cpu: 300m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+  tls:
+    enabled: false

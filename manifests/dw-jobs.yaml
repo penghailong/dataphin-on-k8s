@@ -1,0 +1,257 @@
+# DWD / DWS / ADS 三层跑数 CronJob
+# 前置：ODS 5 张表已由 seatunnel ns 的 st-* CronJob 入湖
+# 调度顺序：01:30 ODS -> 02:00 DWD -> 02:30 DWS -> 03:00 ADS
+# 全部 suspend=true，实验时手动 create job --from=cronjob/xxx 触发
+# 幂等：DROP TABLE IF EXISTS + CTAS（Iceberg 表重建，行数不翻倍）
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dw-dwd-sql
+  namespace: trino
+data:
+  dwd.sql: |
+    DROP TABLE IF EXISTS iceberg.dwd.dwd_order_detail;
+    CREATE TABLE iceberg.dwd.dwd_order_detail
+    WITH (partitioning = ARRAY['month(dt)'])
+    AS
+    SELECT li.orderkey, li.linenumber, o.orderdate AS dt,
+           o.orderstatus, o.orderpriority,
+           li.partkey, p.partname, p.brand, p.type AS part_type,
+           li.quantity, li.extendedprice, li.discount, li.tax,
+           li.extendedprice * (1 - li.discount) AS net_amount,
+           li.extendedprice * (1 - li.discount) * (1 + li.tax) AS charged_amount,
+           li.returnflag, li.linestatus, li.shipdate,
+           o.custkey, c.custname, c.mktsegment, c.acctbal,
+           g.nation, g.region
+    FROM iceberg.ods.ods_order_items li
+    JOIN iceberg.ods.ods_orders o ON li.orderkey = o.id
+    JOIN iceberg.ods.ods_parts p ON li.partkey = p.partkey
+    JOIN iceberg.ods.ods_customers c ON o.custkey = c.custkey
+    JOIN iceberg.ods.ods_geography g ON c.nationkey = g.nationkey;
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dw-dws-sql
+  namespace: trino
+data:
+  dws.sql: |
+    DROP TABLE IF EXISTS iceberg.dws.dws_customer_1d;
+    CREATE TABLE iceberg.dws.dws_customer_1d AS
+    SELECT custkey, custname, mktsegment, nation, region, dt,
+           COUNT(DISTINCT orderkey) AS order_cnt,
+           COUNT(*) AS item_cnt,
+           SUM(quantity) AS total_qty,
+           ROUND(SUM(net_amount),2) AS net_amount,
+           ROUND(AVG(net_amount),2) AS avg_item_amount
+    FROM iceberg.dwd.dwd_order_detail
+    GROUP BY custkey, custname, mktsegment, nation, region, dt;
+
+    DROP TABLE IF EXISTS iceberg.dws.dws_region_1d;
+    CREATE TABLE iceberg.dws.dws_region_1d AS
+    SELECT region, nation, dt,
+           COUNT(DISTINCT orderkey) AS order_cnt,
+           COUNT(*) AS item_cnt,
+           SUM(quantity) AS total_qty,
+           ROUND(SUM(net_amount),2) AS net_amount,
+           COUNT(DISTINCT custkey) AS active_customers
+    FROM iceberg.dwd.dwd_order_detail
+    GROUP BY region, nation, dt;
+
+    DROP TABLE IF EXISTS iceberg.dws.dws_brand_1m;
+    CREATE TABLE iceberg.dws.dws_brand_1m AS
+    SELECT brand, date_trunc('month', dt) AS mon,
+           COUNT(*) AS item_cnt,
+           SUM(quantity) AS total_qty,
+           ROUND(SUM(net_amount),2) AS net_amount,
+           COUNT(DISTINCT custkey) AS buyers
+    FROM iceberg.dwd.dwd_order_detail
+    GROUP BY brand, date_trunc('month', dt);
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dw-ads-sql
+  namespace: trino
+data:
+  ads.sql: |
+    DROP TABLE IF EXISTS iceberg.ads.ads_customer_rfm;
+    CREATE TABLE iceberg.ads.ads_customer_rfm AS
+    WITH base AS (
+      SELECT custkey, custname, mktsegment, nation,
+             MAX(dt) AS last_order_date,
+             SUM(order_cnt) AS frequency,
+             SUM(net_amount) AS monetary
+      FROM iceberg.dws.dws_customer_1d
+      GROUP BY custkey, custname, mktsegment, nation
+    ),
+    scored AS (
+      SELECT *,
+        NTILE(5) OVER (ORDER BY last_order_date DESC) AS r_score,
+        NTILE(5) OVER (ORDER BY frequency DESC)       AS f_score,
+        NTILE(5) OVER (ORDER BY monetary DESC)        AS m_score
+      FROM base
+    )
+    SELECT custkey, custname, mktsegment, nation,
+           last_order_date AS recency_date, frequency,
+           ROUND(monetary,2) AS monetary,
+           r_score, f_score, m_score,
+           CASE WHEN r_score>=4 AND f_score>=4 AND m_score>=4 THEN 'CHAMPION'
+                WHEN r_score>=3 AND m_score>=4 THEN 'LOYAL'
+                WHEN r_score<=2 AND f_score<=2 THEN 'AT_RISK'
+                ELSE 'NORMAL' END AS customer_tier
+    FROM scored;
+
+    DROP TABLE IF EXISTS iceberg.ads.ads_region_sales;
+    CREATE TABLE iceberg.ads.ads_region_sales AS
+    WITH monthly AS (
+      SELECT region, date_trunc('month', dt) AS mon,
+             SUM(net_amount) AS revenue,
+             COUNT(DISTINCT orderkey) AS order_cnt,
+             COUNT(DISTINCT custkey) AS buyers
+      FROM iceberg.dwd.dwd_order_detail
+      GROUP BY region, date_trunc('month', dt)
+    ),
+    delta AS (
+      SELECT *, LAG(revenue) OVER (PARTITION BY region ORDER BY mon) AS prev_rev
+      FROM monthly
+    )
+    SELECT region, mon,
+           ROUND(revenue,2) AS revenue, order_cnt, buyers,
+           ROUND(100.0*(revenue-prev_rev)/NULLIF(prev_rev,0),2) AS mom_pct
+    FROM delta;
+
+    DROP TABLE IF EXISTS iceberg.ads.ads_top_products;
+    CREATE TABLE iceberg.ads.ads_top_products AS
+    WITH ranked AS (
+      SELECT mon, brand, net_amount, item_cnt, buyers,
+             DENSE_RANK() OVER (PARTITION BY mon ORDER BY net_amount DESC) AS rk
+      FROM iceberg.dws.dws_brand_1m
+    )
+    SELECT mon, brand, ROUND(net_amount,2) AS revenue, item_cnt, buyers, rk
+    FROM ranked WHERE rk <= 5;
+
+    DROP TABLE IF EXISTS iceberg.ads.ads_customer_monthly;
+    CREATE TABLE iceberg.ads.ads_customer_monthly AS
+    WITH cm AS (
+      SELECT custkey, custname, mktsegment, date_trunc('month', dt) AS mon,
+             SUM(net_amount) AS revenue, SUM(order_cnt) AS order_cnt
+      FROM iceberg.dws.dws_customer_1d
+      GROUP BY custkey, custname, mktsegment, date_trunc('month', dt)
+    ),
+    ranked AS (
+      SELECT *, DENSE_RANK() OVER (PARTITION BY mon ORDER BY revenue DESC) AS rk
+      FROM cm
+    )
+    SELECT mon, custkey, custname, mktsegment,
+           ROUND(revenue,2) AS revenue, order_cnt, rk
+    FROM ranked WHERE rk <= 10;
+
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dw-dwd
+  namespace: trino
+spec:
+  schedule: "0 2 * * *"
+  concurrencyPolicy: Forbid
+  suspend: true
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: trino-sql
+              image: harbor:443/hub/trinodb/trino:435
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -e
+                  trino --server http://trino.trino.svc.cluster.local:8080 --user runner -f /sql/dwd.sql
+              volumeMounts:
+                - { name: sql, mountPath: /sql }
+              resources:
+                requests: { cpu: 100m, memory: 256Mi }
+                limits:   { cpu: "1",  memory: 1Gi }
+          volumes:
+            - name: sql
+              configMap: { name: dw-dwd-sql }
+
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dw-dws
+  namespace: trino
+spec:
+  schedule: "30 2 * * *"
+  concurrencyPolicy: Forbid
+  suspend: true
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: trino-sql
+              image: harbor:443/hub/trinodb/trino:435
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -e
+                  trino --server http://trino.trino.svc.cluster.local:8080 --user runner -f /sql/dws.sql
+              volumeMounts:
+                - { name: sql, mountPath: /sql }
+              resources:
+                requests: { cpu: 100m, memory: 256Mi }
+                limits:   { cpu: "1",  memory: 1Gi }
+          volumes:
+            - name: sql
+              configMap: { name: dw-dws-sql }
+
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dw-ads
+  namespace: trino
+spec:
+  schedule: "0 3 * * *"
+  concurrencyPolicy: Forbid
+  suspend: true
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: trino-sql
+              image: harbor:443/hub/trinodb/trino:435
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -e
+                  trino --server http://trino.trino.svc.cluster.local:8080 --user runner -f /sql/ads.sql
+              volumeMounts:
+                - { name: sql, mountPath: /sql }
+              resources:
+                requests: { cpu: 100m, memory: 256Mi }
+                limits:   { cpu: "1",  memory: 1Gi }
+          volumes:
+            - name: sql
+              configMap: { name: dw-ads-sql }

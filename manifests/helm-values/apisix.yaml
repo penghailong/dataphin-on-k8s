@@ -1,0 +1,43 @@
+# 13 APISIX 3.21.0（chart apisix-3.1.0，NodePort 31900/31901）
+
+apisix:
+  admin:
+    allow:
+      ipList:
+      - 0.0.0.0/0
+    credentials:
+      admin: a1b2c3d4e5f60718293a4b5c6d7e8f90
+      viewer: 9f8e7d6c5b4a39281706f5e4d3c2b1a0
+    enable_admin_ui: true
+    enabled: true
+    nodePort: 31901
+    port: 9180
+    servicePort: 9180
+    type: NodePort
+etcd:
+  enabled: true
+  global:
+    security:
+      allowInsecureImages: true
+  image:
+    pullPolicy: IfNotPresent
+    registry: harbor:443
+    repository: hub/bitnami/etcd
+    tag: latest
+image:
+  pullPolicy: IfNotPresent
+  repository: harbor:443/hub/apache/apisix
+  tag: 3.8.0-debian
+initContainer:
+  image: harbor:443/hub/library/busybox
+  tag: 1.36
+replicaCount: 1
+service:
+  http:
+    containerPort: 9080
+    enabled: true
+    nodePort: 31900
+    servicePort: 80
+  tls:
+    enabled: false
+  type: NodePort

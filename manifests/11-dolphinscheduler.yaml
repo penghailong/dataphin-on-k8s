@@ -1,0 +1,96 @@
+# 11 DolphinScheduler 3.2.1 standalone（NodePort 31345）
+# JVM 堆务必小于容器 limit 且开容器感知，否则会假过载（见 scripts/fix-ds-jvm.sh）
+# 来源：本集群 kubectl get -o yaml 导出后清理（去掉 uid/resourceVersion/status/managedFields）
+# 用法：kubectl apply -f manifests/11-dolphinscheduler.yaml
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: dolphinscheduler
+  namespace: dolphinscheduler
+spec:
+  externalTrafficPolicy: Cluster
+  internalTrafficPolicy: Cluster
+  ports:
+  - name: ui
+    nodePort: 31345
+    port: 12345
+    protocol: TCP
+    targetPort: 12345
+  selector:
+    app: dolphinscheduler
+  sessionAffinity: None
+  type: NodePort
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: dolphinscheduler
+  name: dolphinscheduler
+  namespace: dolphinscheduler
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: dolphinscheduler
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: dolphinscheduler
+    spec:
+      containers:
+      - env:
+        - name: JAVA_OPTS
+          value: -server -Xms512m -Xmx2g -Xmn512m -XX:+UseContainerSupport -XX:+IgnoreUnrecognizedVMOptions -Duser.timezone=Asia/Shanghai
+        - name: TZ
+          value: Asia/Shanghai
+        - name: DOCKER
+          value: 'false'
+        image: harbor:443/hub/apache/dolphinscheduler-standalone-server:3.2.1
+        imagePullPolicy: IfNotPresent
+        name: standalone-server
+        ports:
+        - containerPort: 12345
+          name: ui
+          protocol: TCP
+        - containerPort: 25333
+          name: python
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /dolphinscheduler/ui
+            port: 12345
+            scheme: HTTP
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources:
+          limits:
+            cpu: '2'
+            memory: 3Gi
+          requests:
+            cpu: 500m
+            memory: 1Gi
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /dolphinscheduler/ui
+            port: 12345
+            scheme: HTTP
+          initialDelaySeconds: 20
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30

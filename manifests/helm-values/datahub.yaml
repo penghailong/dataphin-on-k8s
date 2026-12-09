@@ -1,0 +1,13 @@
+# 12-b DataHub v1.9.0（chart datahub-1.1.13）
+# helm install dh datahub/datahub -n datahub -f <本文件>
+# 注意：6 个组件的 nodeSelector（钉到 node1）同样是安装后用 scripts/patch-scheduling.sh 打的：
+#       DataHub 的 PVC 是 local-path，PV 用 nodeAffinity 绑死节点，只能落在有 PV 的那台。
+
+datahub-frontend:
+  service:
+    type: NodePort
+global:
+  datahub:
+    version: v1.9.0
+  graphservice_implementations: gms
+  imageRegistry: harbor:443

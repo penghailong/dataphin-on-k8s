@@ -1,0 +1,181 @@
+# 09 Kyuubi 1.9.2（binary 镜像 + initContainer 从 spark 镜像补 jar，见教程 09）
+# 来源：本集群 kubectl get -o yaml 导出后清理（去掉 uid/resourceVersion/status/managedFields）
+# 用法：kubectl apply -f manifests/09-kyuubi.yaml
+
+apiVersion: v1
+data:
+  kyuubi-defaults.conf: 'kyuubi.frontend.protocols=THRIFT_BINARY
+
+    kyuubi.frontend.bind.host=0.0.0.0
+
+    kyuubi.frontend.thrift.binary.bind.port=10009
+
+    kyuubi.engine.share.level=USER
+
+    kyuubi.engine.pool.size=1
+
+    kyuubi.engine.idle.timeout=PT10M
+
+    spark.master=local[*]
+
+    spark.submit.deployMode=client
+
+    spark.driver.memory=768m
+
+    spark.executor.memory=768m
+
+    spark.sql.shuffle.partitions=4
+
+    spark.sql.extensions=org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions
+
+    spark.sql.catalog.warehouse=org.apache.iceberg.spark.SparkCatalog
+
+    spark.sql.catalog.warehouse.type=rest
+
+    spark.sql.catalog.warehouse.uri=http://iceberg-rest.iceberg.svc.cluster.local:8181
+
+    spark.sql.catalog.warehouse.warehouse=s3://warehouse/wh
+
+    spark.sql.catalog.warehouse.io-impl=org.apache.iceberg.aws.s3.S3FileIO
+
+    spark.sql.catalog.warehouse.s3.endpoint=http://minio.minio.svc.cluster.local:9000
+
+    spark.sql.catalog.warehouse.s3.path-style-access=true
+
+    spark.sql.catalog.warehouse.s3.access-key-id=admin
+
+    spark.sql.catalog.warehouse.s3.secret-access-key=minio12345
+
+    spark.sql.catalog.warehouse.s3.region=us-east-1
+
+    '
+kind: ConfigMap
+metadata:
+  name: kyuubi-conf
+  namespace: kyuubi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kyuubi
+  namespace: kyuubi
+spec:
+  internalTrafficPolicy: Cluster
+  ports:
+  - name: thrift
+    port: 10009
+    protocol: TCP
+    targetPort: 10009
+  - name: webui
+    port: 4040
+    protocol: TCP
+    targetPort: 4040
+  selector:
+    app: kyuubi
+  sessionAffinity: None
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kyuubi
+  namespace: kyuubi
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: kyuubi
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: kyuubi
+    spec:
+      containers:
+      - command:
+        - bash
+        - -c
+        - /opt/kyuubi/bin/kyuubi run
+        env:
+        - name: SPARK_HOME
+          value: /spark-dist
+        - name: KYUUBI_JAVA_OPTS
+          value: -Xmx512m
+        - name: AWS_REGION
+          value: us-east-1
+        image: harbor:443/hub/apache/kyuubi:1.9.2
+        imagePullPolicy: IfNotPresent
+        name: kyuubi
+        ports:
+        - containerPort: 10009
+          name: thrift
+          protocol: TCP
+        - containerPort: 4040
+          name: webui
+          protocol: TCP
+        resources:
+          limits:
+            cpu: '2'
+            memory: 3Gi
+          requests:
+            cpu: 200m
+            memory: 512Mi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /opt/kyuubi/conf/kyuubi-defaults.conf
+          name: conf
+          subPath: kyuubi-defaults.conf
+        - mountPath: /spark-dist
+          name: spark-dist
+      dnsPolicy: ClusterFirst
+      initContainers:
+      - command:
+        - bash
+        - -c
+        - 'set -e
+
+          echo "copying Spark 3.5.1 runtime ..."
+
+          cp -r /opt/spark/. /spark-dist/
+
+          echo "injecting iceberg + aws + pg jars ..."
+
+          cp /host-jars/*.jar /spark-dist/jars/
+
+          echo "done. jar count: $(ls /spark-dist/jars/*.jar | wc -l)"
+
+          '
+        image: harbor:443/hub/library/spark:3.5.1
+        imagePullPolicy: IfNotPresent
+        name: spark-runtime
+        resources: {}
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /spark-dist
+          name: spark-dist
+        - mountPath: /host-jars
+          name: host-jars
+          readOnly: true
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - configMap:
+          defaultMode: 420
+          name: kyuubi-conf
+        name: conf
+      - emptyDir: {}
+        name: spark-dist
+      - hostPath:
+          path: /opt/spark-jars
+          type: Directory
+        name: host-jars

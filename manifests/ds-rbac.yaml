@@ -1,0 +1,25 @@
+# DolphinScheduler Worker 容器内用 curl 调 K8S API 触发 SeaTunnel Job 所需的最小权限
+# DS Pod 用的是 dolphinscheduler namespace 的 default ServiceAccount
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ds-job-runner
+  namespace: seatunnel
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ds-job-runner
+  namespace: seatunnel
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: dolphinscheduler
+roleRef:
+  kind: Role
+  name: ds-job-runner
+  apiGroup: rbac.authorization.k8s.io

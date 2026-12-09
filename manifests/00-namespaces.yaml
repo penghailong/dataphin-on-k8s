@@ -1,0 +1,94 @@
+# 00 命名空间：一组件一命名空间
+# 用法：kubectl apply -f manifests/00-namespaces.yaml
+# 说明：删组件时 kubectl delete ns <ns> 就能清干净，排查时也只需看一个命名空间。
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: apisix
+  labels:
+    app.kubernetes.io/part-of: dataphin-on-k8s
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: datahub
+  labels:
+    app.kubernetes.io/part-of: dataphin-on-k8s
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dolphinscheduler
+  labels:
+    app.kubernetes.io/part-of: dataphin-on-k8s
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: doris
+  labels:
+    app.kubernetes.io/part-of: dataphin-on-k8s
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: iceberg
+  labels:
+    app.kubernetes.io/part-of: dataphin-on-k8s
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kyuubi
+  labels:
+    app.kubernetes.io/part-of: dataphin-on-k8s
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: minio
+  labels:
+    app.kubernetes.io/part-of: dataphin-on-k8s
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    app.kubernetes.io/part-of: dataphin-on-k8s
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: postgresql
+  labels:
+    app.kubernetes.io/part-of: dataphin-on-k8s
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: seatunnel
+  labels:
+    app.kubernetes.io/part-of: dataphin-on-k8s
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: spark
+  labels:
+    app.kubernetes.io/part-of: dataphin-on-k8s
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: spark-operator
+  labels:
+    app.kubernetes.io/part-of: dataphin-on-k8s
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: trino
+  labels:
+    app.kubernetes.io/part-of: dataphin-on-k8s

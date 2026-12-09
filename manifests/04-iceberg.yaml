@@ -1,0 +1,97 @@
+# 04 Iceberg REST Catalog 1.6.0（NodePort 30818，后端 MinIO + PG catalog）
+# 来源：本集群 kubectl get -o yaml 导出后清理（去掉 uid/resourceVersion/status/managedFields）
+# 用法：kubectl apply -f manifests/04-iceberg.yaml
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: iceberg-rest
+  namespace: iceberg
+spec:
+  externalTrafficPolicy: Cluster
+  internalTrafficPolicy: Cluster
+  ports:
+  - name: http
+    nodePort: 30818
+    port: 8181
+    protocol: TCP
+    targetPort: 8181
+  selector:
+    app: iceberg-rest
+  sessionAffinity: None
+  type: NodePort
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: iceberg-rest
+  namespace: iceberg
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: iceberg-rest
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: iceberg-rest
+    spec:
+      containers:
+      - env:
+        - name: CATALOG_URI
+          value: jdbc:postgresql://pg-postgresql.postgresql.svc.cluster.local:5432/iceberg_catalog
+        - name: CATALOG_JDBC_USER
+          value: iceberg
+        - name: CATALOG_JDBC_PASSWORD
+          value: ice@2026
+        - name: CATALOG_WAREHOUSE
+          value: s3://warehouse/wh
+        - name: CATALOG_IO__IMPL
+          value: org.apache.iceberg.aws.s3.S3FileIO
+        - name: CATALOG_S3_ENDPOINT
+          value: http://minio.minio.svc.cluster.local:9000
+        - name: CATALOG_S3_PATH__STYLE__ACCESS
+          value: 'true'
+        - name: AWS_ACCESS_KEY_ID
+          value: admin
+        - name: AWS_SECRET_ACCESS_KEY
+          value: minio12345
+        - name: AWS_REGION
+          value: us-east-1
+        image: harbor:443/hub/tabulario/iceberg-rest:1.6.0
+        imagePullPolicy: IfNotPresent
+        name: rest
+        ports:
+        - containerPort: 8181
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /v1/config
+            port: 8181
+            scheme: HTTP
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          successThreshold: 1
+          timeoutSeconds: 3
+        resources:
+          limits:
+            memory: 1Gi
+          requests:
+            cpu: 200m
+            memory: 512Mi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30

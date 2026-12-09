@@ -1,0 +1,10 @@
+# 07 Spark Operator 2.5.2
+# helm install spark-operator spark-operator/spark-operator -n spark-operator -f <本文件>
+
+image:
+  registry: harbor:443
+  repository: ghcr/kubeflow/spark-operator/controller
+  tag: 2.5.2
+spark:
+  jobNamespaces:
+  - spark
