@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 808" width="1160" height="808" role="img">
+<title>类 Dataphin 数据中台总体架构</title>
+<desc>六层架构自上而下为数据服务、调度编排、计算引擎、湖仓存储、数据集成、数据源；DataHub 与 Prometheus 纵向贯穿全链路；Kubernetes 作为统一底座。</desc>
+<defs>
+<marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+:root{--ink:#1a1d21;--ink-2:#5b6470;--line:#e2e6eb;--band:#fbfcfd;--panel:#f7f9fb;--panel-line:#e2e6eb;
+--gray-bg:#f3f4f6;--gray-line:#dcdfe4;--gray-tx:#4b5563;
+--blue-bg:#eef4ff;--blue-line:#c9d9fb;--blue-tx:#1e40af;
+--teal-bg:#e9f8f5;--teal-line:#b7e5dc;--teal-tx:#0f766e;
+--purple-bg:#f4f0ff;--purple-line:#d8cafb;--purple-tx:#6d28d9;
+--coral-bg:#fff2ee;--coral-line:#f8cfc4;--coral-tx:#b4402a;
+--amber-bg:#fff8e8;--amber-line:#f2ddb2;--amber-tx:#92400e}
+@media (prefers-color-scheme:dark){:root{--ink:#e6edf3;--ink-2:#9198a1;--line:#2b313a;--band:#12171e;--panel:#161c24;--panel-line:#2b313a;
+--gray-bg:#1b2028;--gray-line:#2f3640;--gray-tx:#c3c9d2;
+--blue-bg:#14213a;--blue-line:#2a4270;--blue-tx:#a9c4ff;
+--teal-bg:#102b28;--teal-line:#245049;--teal-tx:#8fe0d2;
+--purple-bg:#1e1834;--purple-line:#3b3063;--purple-tx:#c9b4ff;
+--coral-bg:#2c1a16;--coral-line:#5a332a;--coral-tx:#ffb8a3;
+--amber-bg:#2a1f10;--amber-line:#56411f;--amber-tx:#f3cf8f}}
+.tt{font-size:15px;font-weight:500;fill:var(--ink)}
+.cap{font-size:11px;fill:var(--ink-2)}
+.pt{font-size:13px;font-weight:500;fill:var(--ink)}
+.tier{font-size:12px;font-weight:500}
+.bt{font-size:13px;font-weight:500}
+.bs{font-size:11px;fill:var(--ink-2)}
+.box{stroke-width:0.5}
+.band{fill:var(--band);stroke:var(--line);stroke-width:0.5}
+.panel{fill:var(--panel);stroke:var(--panel-line);stroke-width:0.5}
+.arr{stroke:var(--ink-2);stroke-width:1.5;fill:none}
+.dash{stroke:var(--line);stroke-width:1;fill:none;stroke-dasharray:3 3}
+.gray .box{fill:var(--gray-bg);stroke:var(--gray-line)} .gray .bt{fill:var(--gray-tx)}
+.blue .box{fill:var(--blue-bg);stroke:var(--blue-line)} .blue .bt{fill:var(--blue-tx)}
+.teal .box{fill:var(--teal-bg);stroke:var(--teal-line)} .teal .bt{fill:var(--teal-tx)}
+.purple .box{fill:var(--purple-bg);stroke:var(--purple-line)} .purple .bt{fill:var(--purple-tx)}
+.coral .box{fill:var(--coral-bg);stroke:var(--coral-line)} .coral .bt{fill:var(--coral-tx)}
+.amber .box{fill:var(--amber-bg);stroke:var(--amber-line)} .amber .bt{fill:var(--amber-tx)}
+</style>
+</defs>
+
+<text class="tt" x="40" y="34">类 Dataphin 数据中台 · 总体架构</text>
+<text class="cap" x="40" y="58">3 节点 Kubernetes 实测落地版 · 数据自下而上流动，治理与可观测性纵向贯穿全部层级</text>
+
+<line class="dash" x1="912" y1="84" x2="912" y2="648"/>
+
+<!-- ⑥ 数据服务 -->
+<rect class="band" x="176" y="578" width="724" height="76" rx="12"/>
+<g class="amber">
+<rect class="box" x="40" y="601" width="124" height="30" rx="8"/>
+<text class="tier" x="102" y="616" text-anchor="middle" dominant-baseline="central" fill="var(--amber-tx)">⑥ 数据服务</text>
+<rect class="box" x="190" y="590" width="224" height="48" rx="8"/>
+<text class="bt" x="206" y="607" dominant-baseline="central">APISIX 3.8</text>
+<text class="bs" x="206" y="625" dominant-baseline="central">数据 API 网关（已停机）</text>
+<rect class="box" x="426" y="590" width="224" height="48" rx="8"/>
+<text class="bt" x="442" y="607" dominant-baseline="central">JDBC / REST 客户端</text>
+<text class="bs" x="442" y="625" dominant-baseline="central">BI · Python · 应用系统</text>
+<rect class="box" x="662" y="590" width="224" height="48" rx="8"/>
+<text class="bt" x="678" y="607" dominant-baseline="central">数据产品</text>
+<text class="bs" x="678" y="625" dominant-baseline="central">报表 · 指标看板 · 取数</text>
+</g>
+
+<!-- ⑤ 调度编排 -->
+<rect class="band" x="176" y="480" width="724" height="76" rx="12"/>
+<g class="purple">
+<rect class="box" x="40" y="503" width="124" height="30" rx="8"/>
+<text class="tier" x="102" y="518" text-anchor="middle" dominant-baseline="central" fill="var(--purple-tx)">⑤ 调度编排</text>
+<rect class="box" x="190" y="492" width="440" height="48" rx="8"/>
+<text class="bt" x="206" y="509" dominant-baseline="central">DolphinScheduler 3.2.1</text>
+<text class="bs" x="206" y="527" dominant-baseline="central">13 节点纯 SQL DAG · 5 ODS → DWD → 3 DWS → 4 ADS</text>
+<rect class="box" x="642" y="492" width="244" height="48" rx="8"/>
+<text class="bt" x="658" y="509" dominant-baseline="central">四批次错峰</text>
+<text class="bs" x="658" y="527" dominant-baseline="central">01:30 / 02:00 / 02:30 / 03:00</text>
+</g>
+
+<!-- ④ 计算引擎 -->
+<rect class="band" x="176" y="382" width="724" height="76" rx="12"/>
+<g class="blue">
+<rect class="box" x="40" y="405" width="124" height="30" rx="8"/>
+<text class="tier" x="102" y="420" text-anchor="middle" dominant-baseline="central" fill="var(--blue-tx)">④ 计算引擎</text>
+<rect class="box" x="190" y="394" width="224" height="48" rx="8"/>
+<text class="bt" x="206" y="411" dominant-baseline="central">Trino 435</text>
+<text class="bs" x="206" y="429" dominant-baseline="central">交互查询 · 跨源联邦</text>
+<rect class="box" x="426" y="394" width="224" height="48" rx="8"/>
+<text class="bt" x="442" y="411" dominant-baseline="central">Spark 3.5.1</text>
+<text class="bs" x="442" y="429" dominant-baseline="central">批处理 · Operator 提交</text>
+<rect class="box" x="662" y="394" width="224" height="48" rx="8"/>
+<text class="bt" x="678" y="411" dominant-baseline="central">Kyuubi 1.9.2</text>
+<text class="bs" x="678" y="429" dominant-baseline="central">Spark SQL 服务化</text>
+</g>
+
+<!-- ③ 湖仓存储 -->
+<rect class="band" x="176" y="262" width="724" height="98" rx="12"/>
+<g class="teal">
+<rect class="box" x="40" y="294" width="124" height="30" rx="8"/>
+<text class="tier" x="102" y="309" text-anchor="middle" dominant-baseline="central" fill="var(--teal-tx)">③ 湖仓存储</text>
+<rect class="box" x="190" y="272" width="224" height="46" rx="8"/>
+<text class="bt" x="206" y="288" dominant-baseline="central">MinIO</text>
+<text class="bs" x="206" y="306" dominant-baseline="central">S3 协议 · bucket warehouse</text>
+<rect class="box" x="426" y="272" width="224" height="46" rx="8"/>
+<text class="bt" x="442" y="288" dominant-baseline="central">Iceberg REST 1.6.0</text>
+<text class="bs" x="442" y="306" dominant-baseline="central">表格式 · ACID · 快照</text>
+<rect class="box" x="662" y="272" width="224" height="46" rx="8"/>
+<text class="bt" x="678" y="288" dominant-baseline="central">PostgreSQL catalog</text>
+<text class="bs" x="678" y="306" dominant-baseline="central">表元数据 · 库 iceberg_catalog</text>
+<rect class="box" x="190" y="326" width="165" height="22" rx="11"/>
+<text class="bs" x="272" y="337" text-anchor="middle" dominant-baseline="central">iceberg.ods 贴源</text>
+<rect class="box" x="367" y="326" width="165" height="22" rx="11"/>
+<text class="bs" x="449" y="337" text-anchor="middle" dominant-baseline="central">iceberg.dwd 明细</text>
+<rect class="box" x="544" y="326" width="165" height="22" rx="11"/>
+<text class="bs" x="626" y="337" text-anchor="middle" dominant-baseline="central">iceberg.dws 汇总</text>
+<rect class="box" x="721" y="326" width="165" height="22" rx="11"/>
+<text class="bs" x="803" y="337" text-anchor="middle" dominant-baseline="central">iceberg.ads 应用</text>
+</g>
+
+<!-- ② 数据集成 -->
+<rect class="band" x="176" y="164" width="724" height="76" rx="12"/>
+<g class="coral">
+<rect class="box" x="40" y="187" width="124" height="30" rx="8"/>
+<text class="tier" x="102" y="202" text-anchor="middle" dominant-baseline="central" fill="var(--coral-tx)">② 数据集成</text>
+<rect class="box" x="190" y="176" width="224" height="48" rx="8"/>
+<text class="bt" x="206" y="193" dominant-baseline="central">SeaTunnel 2.3.8</text>
+<text class="bs" x="206" y="211" dominant-baseline="central">BATCH 全量 · Jdbc → Iceberg</text>
+<rect class="box" x="426" y="176" width="224" height="48" rx="8"/>
+<text class="bt" x="442" y="193" dominant-baseline="central">Trino 跨 catalog CTAS</text>
+<text class="bs" x="442" y="211" dominant-baseline="central">源表直采 · 无需落中间层</text>
+<rect class="box" x="662" y="176" width="224" height="48" rx="8"/>
+<text class="bt" x="678" y="193" dominant-baseline="central">Flink CDC</text>
+<text class="bs" x="678" y="211" dominant-baseline="central">实时入湖 · 可选旁路未接入</text>
+</g>
+
+<!-- ① 数据源 -->
+<rect class="band" x="176" y="78" width="724" height="64" rx="12"/>
+<g class="gray">
+<rect class="box" x="40" y="95" width="124" height="30" rx="8"/>
+<text class="tier" x="102" y="110" text-anchor="middle" dominant-baseline="central" fill="var(--gray-tx)">① 数据源</text>
+<rect class="box" x="190" y="88" width="340" height="44" rx="8"/>
+<text class="bt" x="206" y="104" dominant-baseline="central">PostgreSQL 15.6</text>
+<text class="bs" x="206" y="122" dominant-baseline="central">platform.ecommerce · 5 张 src_ 业务表</text>
+</g>
+<text class="cap" x="548" y="110" dominant-baseline="central">订单 361,406 / 明细 1,445,046 行</text>
+
+<line class="arr" x1="538" y1="142" x2="538" y2="162" marker-end="url(#arrowhead)"/>
+<line class="arr" x1="538" y1="240" x2="538" y2="260" marker-end="url(#arrowhead)"/>
+<line class="arr" x1="538" y1="360" x2="538" y2="380" marker-end="url(#arrowhead)"/>
+<line class="arr" x1="538" y1="458" x2="538" y2="478" marker-end="url(#arrowhead)"/>
+<line class="arr" x1="538" y1="556" x2="538" y2="576" marker-end="url(#arrowhead)"/>
+
+<!-- 纵向贯穿能力 -->
+<text class="cap" x="924" y="70">贯穿全链路的支撑能力</text>
+
+<rect class="panel" x="924" y="78" width="196" height="238" rx="12"/>
+<text class="pt" x="940" y="102">DataHub v1.9.0</text>
+<text class="cap" x="940" y="120">元数据 · 血缘 · 影响分析</text>
+<text class="cap" x="940" y="146">37 个 dataset</text>
+<text class="cap" x="940" y="166">trino 16 · iceberg 16</text>
+<text class="cap" x="940" y="186">postgres 5</text>
+<text class="cap" x="940" y="206">30 条表级血缘</text>
+<text class="cap" x="940" y="226">列级血缘 + 影响分析</text>
+<text class="cap" x="940" y="246">采集：3 源 + SDK 补链</text>
+<text class="cap" x="940" y="266">sql-queries 解析 CTAS</text>
+<text class="cap" x="940" y="292">→ 从 ADS 可逐跳追到业务库</text>
+
+<rect class="panel" x="924" y="336" width="196" height="170" rx="12"/>
+<text class="pt" x="940" y="360">Prometheus + Grafana</text>
+<text class="cap" x="940" y="378">kube-prometheus-stack 48.3.3</text>
+<text class="cap" x="940" y="404">22 个采集 target</text>
+<text class="cap" x="940" y="424">节点 / Pod 资源水位</text>
+<text class="cap" x="940" y="444">命名空间维度看板</text>
+<text class="cap" x="940" y="464">组件指标 + 告警规则</text>
+<text class="cap" x="940" y="484">→ 内存不足是主要风险源</text>
+
+<rect class="panel" x="924" y="526" width="196" height="128" rx="12"/>
+<text class="pt" x="940" y="550">为什么纵向？</text>
+<text class="cap" x="940" y="574">血缘与指标必须跨层连续，</text>
+<text class="cap" x="940" y="594">才能定位一个数字错在哪层。</text>
+<text class="cap" x="940" y="614">它们不属于任何单层，</text>
+<text class="cap" x="940" y="634">所以画成贯穿全链路的带。</text>
+
+<!-- K8S 底座 -->
+<rect class="panel" x="40" y="676" width="1120" height="96" rx="14"/>
+<text class="pt" x="60" y="704">Kubernetes v1.25.0 底座 · 1 master + 2 worker · 每节点 8 vCPU</text>
+<text class="cap" x="60" y="726">所有组件以 Pod 形态运行，一份 YAML 可复现；Web 入口统一走 NodePort 或 ingress-nginx</text>
+<g class="gray">
+<rect class="box" x="60" y="738" width="164" height="20" rx="10"/>
+<text class="bs" x="142" y="748" text-anchor="middle" dominant-baseline="central">containerd 1.6.33</text>
+<rect class="box" x="234" y="738" width="164" height="20" rx="10"/>
+<text class="bs" x="316" y="748" text-anchor="middle" dominant-baseline="central">Calico 3.18</text>
+<rect class="box" x="408" y="738" width="164" height="20" rx="10"/>
+<text class="bs" x="490" y="748" text-anchor="middle" dominant-baseline="central">local-path 存储</text>
+<rect class="box" x="582" y="738" width="164" height="20" rx="10"/>
+<text class="bs" x="664" y="748" text-anchor="middle" dominant-baseline="central">Harbor 镜像仓库</text>
+<rect class="box" x="756" y="738" width="164" height="20" rx="10"/>
+<text class="bs" x="838" y="748" text-anchor="middle" dominant-baseline="central">metrics-server</text>
+<rect class="box" x="930" y="738" width="164" height="20" rx="10"/>
+<text class="bs" x="1012" y="748" text-anchor="middle" dominant-baseline="central">ingress-nginx</text>
+</g>
+
+<text class="cap" x="40" y="792">说明：Flink CDC 与 Doris 为可选旁路，当前未接入主链路；APISIX 已部署但停机省内存。箭头表示数据流向，不代表唯一调用路径——Trino 同时被上层服务直接查询。</text>
+</svg>

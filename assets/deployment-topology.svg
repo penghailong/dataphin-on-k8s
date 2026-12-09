@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 580" width="1140" height="580" role="img">
+<title>三节点部署拓扑与资源分布</title>
+<desc>master1 承载控制面，node1 承载 DataHub 六组件与查询监控入口，node2 承载 Trino、PostgreSQL、MinIO 与 DolphinScheduler；外部依赖为独立宿主机的 Harbor 镜像仓库。</desc>
+<defs>
+<marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+:root{--ink:#1a1d21;--ink-2:#5b6470;--line:#e2e6eb;--panel:#f7f9fb;--panel-line:#e2e6eb;--track:#e8ebef;
+--gray-bg:#f3f4f6;--gray-line:#dcdfe4;--gray-tx:#4b5563;
+--blue-bg:#eef4ff;--blue-line:#c9d9fb;--blue-tx:#1e40af;
+--teal-bg:#e9f8f5;--teal-line:#b7e5dc;--teal-tx:#0f766e;
+--purple-bg:#f4f0ff;--purple-line:#d8cafb;--purple-tx:#6d28d9;
+--amber-bg:#fff8e8;--amber-line:#f2ddb2;--amber-tx:#92400e}
+@media (prefers-color-scheme:dark){:root{--ink:#e6edf3;--ink-2:#9198a1;--line:#2b313a;--panel:#161c24;--panel-line:#2b313a;--track:#242b34;
+--gray-bg:#1b2028;--gray-line:#2f3640;--gray-tx:#c3c9d2;
+--blue-bg:#14213a;--blue-line:#2a4270;--blue-tx:#a9c4ff;
+--teal-bg:#102b28;--teal-line:#245049;--teal-tx:#8fe0d2;
+--purple-bg:#1e1834;--purple-line:#3b3063;--purple-tx:#c9b4ff;
+--amber-bg:#2a1f10;--amber-line:#56411f;--amber-tx:#f3cf8f}}
+.tt{font-size:15px;font-weight:500;fill:var(--ink)}
+.cap{font-size:11px;fill:var(--ink-2)}
+.pt{font-size:13px;font-weight:500;fill:var(--ink)}
+.bt{font-size:12px;font-weight:500}
+.bs{font-size:11px;fill:var(--ink-2)}
+.card{fill:var(--panel);stroke:var(--panel-line);stroke-width:0.5}
+.chip{stroke-width:0.5}
+.arr{stroke:var(--ink-2);stroke-width:1.2;fill:none;stroke-dasharray:4 3}
+.gray .chip{fill:var(--gray-bg);stroke:var(--gray-line)} .gray .bt{fill:var(--gray-tx)}
+.blue .chip{fill:var(--blue-bg);stroke:var(--blue-line)} .blue .bt{fill:var(--blue-tx)}
+.teal .chip{fill:var(--teal-bg);stroke:var(--teal-line)} .teal .bt{fill:var(--teal-tx)}
+.purple .chip{fill:var(--purple-bg);stroke:var(--purple-line)} .purple .bt{fill:var(--purple-tx)}
+.amber .chip{fill:var(--amber-bg);stroke:var(--amber-line)} .amber .bt{fill:var(--amber-tx)}
+</style>
+</defs>
+
+<text class="tt" x="40" y="34">三节点部署拓扑与资源分布（实测）</text>
+<text class="cap" x="40" y="56">同一份 YAML 铺在三台机器上：内存是最稀缺的资源，Pod 的落点由 nodeSelector 与 PV 绑定共同决定</text>
+
+<rect class="card" x="40" y="84" width="340" height="356" rx="14"/>
+<text class="pt" x="60" y="112">master1</text>
+<text class="cap" x="360" y="112" text-anchor="end">8 vCPU · 3.58 GiB</text>
+<text class="cap" x="60" y="132">192.168.40.180 · control-plane</text>
+<rect x="60" y="144" width="300" height="6" rx="3" fill="var(--track)"/>
+<rect x="60" y="144" width="192" height="6" rx="3" fill="var(--amber-tx)"/>
+<text class="cap" x="60" y="168">内存水位 64%（2.3 GiB）</text>
+<text class="cap" x="60" y="196">控制面（以系统服务运行）</text>
+<g class="gray">
+<rect class="chip" x="60" y="206" width="144" height="24" rx="6"/>
+<text class="bt" x="70" y="218" dominant-baseline="central">kube-apiserver</text>
+<rect class="chip" x="216" y="206" width="144" height="24" rx="6"/>
+<text class="bt" x="226" y="218" dominant-baseline="central">etcd</text>
+<rect class="chip" x="60" y="234" width="144" height="24" rx="6"/>
+<text class="bt" x="70" y="246" dominant-baseline="central">kube-scheduler</text>
+<rect class="chip" x="216" y="234" width="144" height="24" rx="6"/>
+<text class="bt" x="226" y="246" dominant-baseline="central">controller-manager</text>
+</g>
+<text class="cap" x="60" y="284">基础组件</text>
+<g class="gray">
+<rect class="chip" x="60" y="294" width="144" height="24" rx="6"/>
+<text class="bt" x="70" y="306" dominant-baseline="central">coredns</text>
+<rect class="chip" x="216" y="294" width="144" height="24" rx="6"/>
+<text class="bt" x="226" y="306" dominant-baseline="central">kube-proxy</text>
+</g>
+<text class="cap" x="60" y="366">可分配内存仅 3.58 GiB</text>
+<text class="cap" x="60" y="386">业务组件一律不调度到此节点</text>
+
+<rect class="card" x="400" y="84" width="340" height="356" rx="14"/>
+<text class="pt" x="420" y="112">node1</text>
+<text class="cap" x="720" y="112" text-anchor="end">8 vCPU · 11.46 GiB</text>
+<text class="cap" x="420" y="132">192.168.40.181 · worker</text>
+<rect x="420" y="144" width="300" height="6" rx="3" fill="var(--track)"/>
+<rect x="420" y="144" width="201" height="6" rx="3" fill="var(--amber-tx)"/>
+<text class="cap" x="420" y="168">内存水位 67%（7.7 GiB）</text>
+<text class="cap" x="420" y="196">DataHub v1.9.0 · 6 个 Pod</text>
+<g class="purple">
+<rect class="chip" x="420" y="206" width="144" height="24" rx="6"/>
+<text class="bt" x="430" y="218" dominant-baseline="central">datahub-gms</text>
+<rect class="chip" x="576" y="206" width="144" height="24" rx="6"/>
+<text class="bt" x="586" y="218" dominant-baseline="central">frontend</text>
+<rect class="chip" x="420" y="234" width="144" height="24" rx="6"/>
+<text class="bt" x="430" y="246" dominant-baseline="central">opensearch</text>
+<rect class="chip" x="576" y="234" width="144" height="24" rx="6"/>
+<text class="bt" x="586" y="246" dominant-baseline="central">kafka（KRaft）</text>
+<rect class="chip" x="420" y="262" width="144" height="24" rx="6"/>
+<text class="bt" x="430" y="274" dominant-baseline="central">mysql</text>
+<rect class="chip" x="576" y="262" width="144" height="24" rx="6"/>
+<text class="bt" x="586" y="274" dominant-baseline="central">actions</text>
+</g>
+<text class="cap" x="420" y="314">查询入口与监控</text>
+<g class="blue">
+<rect class="chip" x="420" y="324" width="144" height="24" rx="6"/>
+<text class="bt" x="430" y="336" dominant-baseline="central">iceberg-rest</text>
+<rect class="chip" x="576" y="324" width="144" height="24" rx="6"/>
+<text class="bt" x="586" y="336" dominant-baseline="central">kyuubi</text>
+</g>
+<g class="amber">
+<rect class="chip" x="420" y="352" width="144" height="24" rx="6"/>
+<text class="bt" x="430" y="364" dominant-baseline="central">prometheus</text>
+<rect class="chip" x="576" y="352" width="144" height="24" rx="6"/>
+<text class="bt" x="586" y="364" dominant-baseline="central">grafana</text>
+</g>
+<g class="gray">
+<rect class="chip" x="420" y="380" width="144" height="24" rx="6"/>
+<text class="bt" x="430" y="392" dominant-baseline="central">ingress-nginx</text>
+<rect class="chip" x="576" y="380" width="144" height="24" rx="6"/>
+<text class="bt" x="586" y="392" dominant-baseline="central">alertmanager</text>
+</g>
+<text class="cap" x="420" y="424">PVC 为 local-path，PV 绑死本节点，不可迁移</text>
+
+<rect class="card" x="760" y="84" width="340" height="356" rx="14"/>
+<text class="pt" x="780" y="112">node2</text>
+<text class="cap" x="1080" y="112" text-anchor="end">8 vCPU · 11.46 GiB</text>
+<text class="cap" x="780" y="132">192.168.40.182 · worker</text>
+<rect x="780" y="144" width="300" height="6" rx="3" fill="var(--track)"/>
+<rect x="780" y="144" width="144" height="6" rx="3" fill="var(--amber-tx)"/>
+<text class="cap" x="780" y="168">内存水位 48%（5.6 GiB）</text>
+<text class="cap" x="780" y="196">计算与存储核心</text>
+<g class="blue">
+<rect class="chip" x="780" y="206" width="144" height="24" rx="6"/>
+<text class="bt" x="790" y="218" dominant-baseline="central">trino-coordinator</text>
+<rect class="chip" x="936" y="206" width="144" height="24" rx="6"/>
+<text class="bt" x="946" y="218" dominant-baseline="central">trino-worker</text>
+</g>
+<g class="teal">
+<rect class="chip" x="780" y="234" width="144" height="24" rx="6"/>
+<text class="bt" x="790" y="246" dominant-baseline="central">pg-postgresql</text>
+<rect class="chip" x="936" y="234" width="144" height="24" rx="6"/>
+<text class="bt" x="946" y="246" dominant-baseline="central">minio</text>
+</g>
+<text class="cap" x="780" y="284">调度与运维</text>
+<g class="purple">
+<rect class="chip" x="780" y="294" width="144" height="24" rx="6"/>
+<text class="bt" x="790" y="306" dominant-baseline="central">dolphinscheduler</text>
+<rect class="chip" x="936" y="294" width="144" height="24" rx="6"/>
+<text class="bt" x="946" y="306" dominant-baseline="central">metrics-server</text>
+</g>
+<g class="gray">
+<rect class="chip" x="780" y="322" width="144" height="24" rx="6"/>
+<text class="bt" x="790" y="334" dominant-baseline="central">local-path</text>
+<rect class="chip" x="936" y="322" width="144" height="24" rx="6"/>
+<text class="bt" x="946" y="334" dominant-baseline="central">coredns</text>
+</g>
+<text class="cap" x="780" y="372">跑数 Job（CronJob 触发，跑完即退出）</text>
+<g class="teal">
+<rect class="chip" x="780" y="382" width="144" height="24" rx="6"/>
+<text class="bt" x="790" y="394" dominant-baseline="central">seatunnel 入湖</text>
+<rect class="chip" x="936" y="382" width="144" height="24" rx="6"/>
+<text class="bt" x="946" y="394" dominant-baseline="central">trino CTAS</text>
+</g>
+<text class="cap" x="780" y="426">Trino 协调者与执行者同节点，查询压力集中</text>
+
+<rect class="card" x="40" y="472" width="1060" height="66" rx="14"/>
+<text class="pt" x="60" y="496">外部依赖</text>
+<text class="cap" x="140" y="496">Harbor 镜像仓库部署在独立宿主机 192.168.40.132（docker-compose，7 个项目全 public），三节点均从它拉镜像</text>
+<text class="cap" x="60" y="516">local-path 数据目录 /opt/local-path-provisioner：删 PVC 即删数据；有状态组件的 PV 与节点永久绑定</text>
+
+<line class="arr" x1="210" y1="440" x2="210" y2="468"/>
+<line class="arr" x1="570" y1="440" x2="570" y2="468"/>
+<line class="arr" x1="930" y1="440" x2="930" y2="468"/>
+
+<text class="cap" x="40" y="562">关键约束：DataHub（PVC 绑本地盘）与 Trino worker 不能同处 node1——实测会 OOM；已用 nodeSelector 固化：DataHub → node1，Trino → node2。</text>
+</svg>

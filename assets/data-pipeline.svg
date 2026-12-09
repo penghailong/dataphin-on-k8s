@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 400" width="1160" height="400" role="img">
+<title>数据流转与血缘链路</title>
+<desc>PostgreSQL 业务库 5 张源表经 SeaTunnel 全量入湖到 Iceberg ODS，再由 Trino 逐层 CTAS 加工为 DWD、DWS、ADS，行数为实测值，调度由 DolphinScheduler 触发，血缘由 DataHub 采集。</desc>
+<defs>
+<marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+:root{--ink:#1a1d21;--ink-2:#5b6470;--line:#e2e6eb;
+--gray-bg:#f3f4f6;--gray-line:#dcdfe4;--gray-tx:#4b5563;
+--blue-bg:#eef4ff;--blue-line:#c9d9fb;--blue-tx:#1e40af;
+--teal-bg:#e9f8f5;--teal-line:#b7e5dc;--teal-tx:#0f766e;
+--purple-bg:#f4f0ff;--purple-line:#d8cafb;--purple-tx:#6d28d9;
+--amber-bg:#fff8e8;--amber-line:#f2ddb2;--amber-tx:#92400e}
+@media (prefers-color-scheme:dark){:root{--ink:#e6edf3;--ink-2:#9198a1;--line:#2b313a;
+--gray-bg:#1b2028;--gray-line:#2f3640;--gray-tx:#c3c9d2;
+--blue-bg:#14213a;--blue-line:#2a4270;--blue-tx:#a9c4ff;
+--teal-bg:#102b28;--teal-line:#245049;--teal-tx:#8fe0d2;
+--purple-bg:#1e1834;--purple-line:#3b3063;--purple-tx:#c9b4ff;
+--amber-bg:#2a1f10;--amber-line:#56411f;--amber-tx:#f3cf8f}}
+.tt{font-size:15px;font-weight:500;fill:var(--ink)}
+.cap{font-size:11px;fill:var(--ink-2)}
+.lbl{font-size:11px;font-weight:500;fill:var(--ink-2)}
+.bt{font-size:13px;font-weight:500}
+.bs{font-size:11px;fill:var(--ink-2)}
+.box{stroke-width:0.5}
+.arr{stroke:var(--ink-2);stroke-width:1.5;fill:none}
+.dashed{stroke:var(--ink-2);stroke-width:1.2;fill:none;stroke-dasharray:4 3}
+.gray .box{fill:var(--gray-bg);stroke:var(--gray-line)} .gray .bt{fill:var(--gray-tx)}
+.blue .box{fill:var(--blue-bg);stroke:var(--blue-line)} .blue .bt{fill:var(--blue-tx)}
+.teal .box{fill:var(--teal-bg);stroke:var(--teal-line)} .teal .bt{fill:var(--teal-tx)}
+.purple .box{fill:var(--purple-bg);stroke:var(--purple-line)} .purple .bt{fill:var(--purple-tx)}
+.amber .box{fill:var(--amber-bg);stroke:var(--amber-line)} .amber .bt{fill:var(--amber-tx)}
+</style>
+</defs>
+
+<text class="tt" x="40" y="34">数据流转与血缘链路（行数为集群实测值）</text>
+<text class="cap" x="40" y="56">业务库 → 全量入湖 → 逐层建模，每一跳都由 DataHub 记录成可点击的血缘边</text>
+
+<g class="gray">
+<rect class="box" x="40" y="90" width="148" height="88" rx="10"/>
+<text class="cap" x="110" y="110" text-anchor="middle">源系统</text>
+<text class="bt" x="110" y="132" text-anchor="middle">PostgreSQL</text>
+<text class="bs" x="110" y="152" text-anchor="middle">ecommerce</text>
+<text class="bs" x="110" y="170" text-anchor="middle">src_* × 5 表</text>
+</g>
+<g class="blue">
+<rect class="box" x="228" y="90" width="148" height="88" rx="10"/>
+<text class="cap" x="298" y="110" text-anchor="middle">数据集成</text>
+<text class="bt" x="298" y="132" text-anchor="middle">SeaTunnel</text>
+<text class="bs" x="298" y="152" text-anchor="middle">2.3.8 · BATCH</text>
+<text class="bs" x="298" y="170" text-anchor="middle">Jdbc → Iceberg</text>
+</g>
+<g class="teal">
+<rect class="box" x="416" y="90" width="148" height="88" rx="10"/>
+<text class="cap" x="486" y="110" text-anchor="middle">ODS 贴源</text>
+<text class="bt" x="486" y="132" text-anchor="middle">iceberg.ods</text>
+<text class="bs" x="486" y="152" text-anchor="middle">5 张镜像表</text>
+<text class="bs" x="486" y="170" text-anchor="middle">361,406 / 1.44M</text>
+</g>
+<g class="teal">
+<rect class="box" x="604" y="90" width="148" height="88" rx="10"/>
+<text class="cap" x="674" y="110" text-anchor="middle">DWD 明细</text>
+<text class="bt" x="674" y="132" text-anchor="middle">dwd_order_detail</text>
+<text class="bs" x="674" y="152" text-anchor="middle">24 列 · 口径收敛</text>
+<text class="bs" x="674" y="170" text-anchor="middle">1,445,046 行</text>
+</g>
+<g class="purple">
+<rect class="box" x="792" y="90" width="148" height="88" rx="10"/>
+<text class="cap" x="862" y="110" text-anchor="middle">DWS 汇总</text>
+<text class="bt" x="862" y="132" text-anchor="middle">dws_* × 3</text>
+<text class="bs" x="862" y="152" text-anchor="middle">客户 360,220</text>
+<text class="bs" x="862" y="170" text-anchor="middle">区域 14,475 · 品牌 500</text>
+</g>
+<g class="amber">
+<rect class="box" x="980" y="90" width="148" height="88" rx="10"/>
+<text class="cap" x="1050" y="110" text-anchor="middle">ADS 应用</text>
+<text class="bt" x="1050" y="132" text-anchor="middle">ads_* × 4</text>
+<text class="bs" x="1050" y="152" text-anchor="middle">RFM 95,100</text>
+<text class="bs" x="1050" y="170" text-anchor="middle">区域 100 · 商品 200</text>
+</g>
+
+<line class="arr" x1="188" y1="134" x2="224" y2="134" marker-end="url(#arrowhead)"/>
+<line class="arr" x1="376" y1="134" x2="412" y2="134" marker-end="url(#arrowhead)"/>
+<line class="arr" x1="564" y1="134" x2="600" y2="134" marker-end="url(#arrowhead)"/>
+<line class="arr" x1="752" y1="134" x2="788" y2="134" marker-end="url(#arrowhead)"/>
+<line class="arr" x1="940" y1="134" x2="976" y2="134" marker-end="url(#arrowhead)"/>
+
+<text class="lbl" x="202" y="122" text-anchor="middle">全量</text>
+<text class="lbl" x="390" y="122" text-anchor="middle">CTAS</text>
+<text class="lbl" x="578" y="122" text-anchor="middle">JOIN</text>
+<text class="lbl" x="766" y="122" text-anchor="middle">聚合</text>
+<text class="lbl" x="954" y="122" text-anchor="middle">汇总</text>
+
+<g class="purple">
+<rect class="box" x="40" y="202" width="1080" height="56" rx="10"/>
+<text class="bt" x="60" y="222">调度编排 · DolphinScheduler 3.2.1</text>
+<text class="bs" x="60" y="242">13 节点纯 SQL DAG，四批次错峰触发；DROP + CTAS 全量覆盖，重跑幂等不翻倍</text>
+<text class="bs" x="1100" y="222" text-anchor="end">01:30 ODS → 02:00 DWD → 02:30 DWS → 03:00 ADS</text>
+</g>
+<line class="dashed" x1="486" y1="200" x2="486" y2="182" marker-end="url(#arrowhead)"/>
+<line class="dashed" x1="674" y1="200" x2="674" y2="182" marker-end="url(#arrowhead)"/>
+<line class="dashed" x1="862" y1="200" x2="862" y2="182" marker-end="url(#arrowhead)"/>
+<line class="dashed" x1="1050" y1="200" x2="1050" y2="182" marker-end="url(#arrowhead)"/>
+
+<rect x="40" y="282" width="1080" height="56" rx="10" fill="none" stroke="var(--amber-line)" stroke-width="1" stroke-dasharray="5 4"/>
+<text class="bt" x="60" y="302" fill="var(--amber-tx)">元数据与血缘 · DataHub v1.9.0</text>
+<text class="bs" x="60" y="322">采集上述全部 37 个 dataset（trino 16 · iceberg 16 · postgres 5）与 8 条 CTAS，沉淀 30 条表级血缘 + 列级血缘，可逐跳追溯</text>
+
+<text class="cap" x="40" y="366">说明：ODS 5 张为 orders / order_items / customers / parts / geography；DWS 三张为客户 1d、区域 1d、品牌 1m；行数取最近一次全量跑数结果。</text>
+</svg>
