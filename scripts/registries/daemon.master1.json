@@ -1,0 +1,9 @@
+{
+  "registry-mirrors": [
+    "https://docker.xuanyuan.me",
+    "https://docker.1ms.run",
+    "https://docker.m.daocloud.io"
+  ],
+  "exec-opts": ["native.cgroupdriver=systemd"],
+  "insecure-registries": ["harbor:443", "harbor", "192.168.40.132"]
+}

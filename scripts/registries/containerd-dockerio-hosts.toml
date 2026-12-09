@@ -1,0 +1,7 @@
+# 节点上：/etc/containerd/certs.d/docker.io/hosts.toml
+# 只用于"偶尔需要从 docker.io 拉一次"的场景；正式组件镜像全部走 harbor:443。
+# 9pgsdx34 是原环境的阿里云加速地址，可公开使用但会被共享限速；
+# 复现时请替换为自己账号的镜像加速地址（阿里云「容器镜像服务 → 镜像加速器」）。
+
+[host."https://9pgsdx34.mirror.aliyuncs.com",host."https://registry.docker-cn.com"]
+  capabilities = ["pull"]

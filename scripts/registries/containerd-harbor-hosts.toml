@@ -1,0 +1,5 @@
+server = "https://harbor:443"
+
+[host."https://harbor:443"]
+  capabilities = ["pull", "resolve", "push"]
+  skip_verify = true
