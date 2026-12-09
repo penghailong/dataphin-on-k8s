@@ -1,0 +1,29 @@
+name: docs-check
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  docs:
+    name: 文档自检（图片 / 链接 / 换行）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 图片引用自检
+        run: bash scripts/check-images.sh
+
+      - name: 站内链接与锚点自检
+        run: python3 scripts/check-links.py
+
+      - name: 脚本换行符自检（必须是 LF）
+        run: |
+          bad=$(git ls-files '*.sh' | xargs -r file | grep -i crlf || true)
+          if [ -n "$bad" ]; then
+            echo "以下脚本是 CRLF 换行，在 Linux 上会报 '/usr/bin/env: bash: No such file or directory'："
+            echo "$bad"
+            exit 1
+          fi
+          echo "全部为 LF，OK"

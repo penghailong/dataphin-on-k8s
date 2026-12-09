@@ -1,0 +1,62 @@
+name: 🐛 部署/运行报错
+description: 按教程操作某一步失败，或组件起不来
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。这个仓库的故障 90% 根因在**集群层**（内存、调度、镜像、DNS），而不是组件本身。
+        所以下面的环境信息请务必填全——没有这些基本没法判断。
+
+  - type: input
+    id: step
+    attributes:
+      label: 出问题的步骤
+      description: 哪一篇教程的哪一节，或者哪个脚本
+      placeholder: 例如：tutorials/05-seatunnel.md 第 3 节，提交作业时报错
+    validations:
+      required: true
+
+  - type: textarea
+    id: env
+    attributes:
+      label: 环境信息
+      description: 请在 master 上执行下面这组命令，把输出贴进来
+      value: |
+        # kubectl get nodes -o wide
+        # kubectl top node
+        # free -m && df -h
+        # cat /etc/centos-release
+        # crictl version
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: symptom
+    attributes:
+      label: 现象 + 完整报错
+      description: 贴原始报错，不要只写"起不来"
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: podinfo
+    attributes:
+      label: Pod 详情（如果是 Pod 异常）
+      value: |
+        # kubectl -n <ns> get pod -o wide
+        # kubectl -n <ns> describe pod <pod> | tail -40
+        # kubectl -n <ns> logs <pod> --tail=100
+      render: shell
+
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: 已经排查过
+      options:
+        - label: 看过第十二章「避坑知识库」
+        - label: 看过对应教程末尾的「附录：踩坑记录」
+        - label: 确认镜像来自自己的 Harbor（`crictl images` 能查到）

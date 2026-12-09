@@ -1,0 +1,11 @@
+# 强制走模板，避免"起不来，怎么办"这种无法定位的 Issue
+blank_issues_enabled: false
+
+# 仓库发布后把下面两段注释打开，并把 YOUR_GITHUB 换成真实用户名
+# contact_links:
+#   - name: 📖 先看避坑知识库
+#     url: https://github.com/YOUR_GITHUB/dataphin-on-k8s/blob/main/README.md#十二避坑知识库核心沉淀
+#     about: 第十二章汇总了 20+ 个实测坑（OOM / ImagePullBackOff / PVC 绑节点 / S3 region…），提问前先搜一下
+#   - name: 💬 交流讨论
+#     url: https://github.com/YOUR_GITHUB/dataphin-on-k8s/discussions
+#     about: 选型、方案、复现问题都可以在 Discussions 里聊

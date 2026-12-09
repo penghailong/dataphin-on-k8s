@@ -1,0 +1,13 @@
+# 忽略大文件与本地化内容
+*.jar
+*.tar
+*.tar.gz
+*.png.tmp
+offline/
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# 保留 screenshots/ 与 assets/ 下的图片（文档配图），不做整体忽略
