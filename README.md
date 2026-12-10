@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Kubernetes-v1.25.0-326CE5?logo=kubernetes&logoColor=white" alt="Kubernetes">
+  <img src="https://img.shields.io/badge/Kubernetes-v1.25.0-326CE5?logo=kubernetes&amp;logoColor=white" alt="Kubernetes">
   <img src="https://img.shields.io/badge/Iceberg-1.6.0-1a6ba5" alt="Iceberg">
   <img src="https://img.shields.io/badge/Trino-435-dd00a4" alt="Trino">
   <img src="https://img.shields.io/badge/DataHub-v1.9.0-1890ff" alt="DataHub">
@@ -36,6 +36,7 @@
 - [十一、元数据与血缘：DataHub 全链路溯源](#十一元数据与血缘datahub-全链路溯源)
 - [十二、避坑知识库（核心沉淀）](#十二避坑知识库核心沉淀)
 - [十三、运维手册](#十三运维手册)
+- [十四、后续迭代方向：从学习环境走向生产基线](#十四后续迭代方向从学习环境走向生产基线)
 - [附录](#附录)
 
 ---
@@ -1001,6 +1002,76 @@ kubectl -n datahub scale deploy dh-datahub-frontend dh-acryl-datahub-actions --r
 - **Trino**：改 worker 副本滚动重启，查询会短暂失败，低峰执行；
 - **Spark**：调 `dynamicAllocation.maxExecutors`，无需重启 Operator；
 - **DataHub**：有状态，扩缩前先确认 PV 所在节点。
+
+---
+
+## 十四、后续迭代方向：从学习环境走向生产基线
+
+当前版本验证的是“功能闭环”：在 3 台低配虚拟机上把 13 个组件串成一条真实数据链路。下一阶段的目标是**可长期运行、可故障恢复、可安全审计**，按以下四条主线推进。硬件升级先行，安全基线贯穿始终，不与高可用改造割裂。
+
+### 14.1 集群控制面全高可用（3 × 16C/64G）
+
+计划将实验环境升级为 **3 台 16 核 / 64 GB 物理机或强隔离虚拟机**，组成全高可用 Kubernetes 集群。
+
+| 领域 | 关键工作 |
+|---|---|
+| 控制面 | 3 个 control-plane 节点；etcd 采用 3 成员 quorum（更多节点时再评估 5 成员），消除单 master 写入瓶颈 |
+| 高可用入口 | API Server 前置 HAProxy + Keepalived VIP（或硬件/云负载均衡）；`kubeadm` 的 `controlPlaneEndpoint` 与 kubelet、客户端统一指向 VIP |
+| 节点角色 | 3 台同时保留工作节点能力；通过 taint / 资源配额隔离控制面与业务负载，避免数据组件挤占系统预留资源 |
+| 基础设施 | chrony 时间同步、DNS、证书、镜像仓库同步具备冗余；etcd 快照与恢复演练纳入例行运维 |
+| 验收门槛 | 任意 master 重启或宕机时，已有业务 Pod 不中断；quorum 内存活时通过 VIP 访问 API Server；etcd 失去 quorum 后按预期进入只读保护 |
+
+### 14.2 组件高可用与工作负载多副本
+
+“至少 3 副本”按组件角色实施，**无状态服务统一 3 副本，有状态服务按 quorum / leader 机制部署**，不把不同角色机械复制成三个相同实例。
+
+| 组件类别 | 目标形态 |
+|---|---|
+| 无状态服务（API / Worker / 前端） | ≥3 副本，跨节点反亲和或拓扑分布；配置 PodDisruptionBudget 与资源 requests/limits |
+| PostgreSQL | Patroni 3 节点（1 leader + 2 副本），配合 etcd 或 Kubernetes DCS，验证主从切换与数据一致性 |
+| etcd | 3 成员，跨节点分布，定期快照与恢复演练 |
+| MinIO | 至少 4 节点纠删码，替代当前单机 docker-compose 形态 |
+| OpenSearch | 3 个 master-eligible 节点；data / coordinating 角色按数据量独立扩容 |
+| Doris | 3 个 FE + 3 个 BE，验证 FE Leader 切换与 BE 故障重建 |
+| DataHub | GMS / MCE / 前端等无状态组件多副本；底层 OpenSearch、元数据库同步高可用 |
+| Trino / Kyuubi | Trino 采用协调器主备或故障切换 + ≥3 worker；Kyuubi ≥3 实例并通过统一入口负载均衡 |
+| 调度与任务 | DolphinScheduler 从 standalone 迁往集群模式；任务失败可重调度，避免 Master 单点导致全部任务停摆 |
+
+**必须先解决存储单点**：当前大量 PVC 使用 `local-path`，PV 与节点绑定，节点故障后无法在其他节点重新挂载。HA 阶段应替换为 Longhorn、Rook-Ceph 或等效共享/分布式存储，并完成数据迁移与恢复演练。
+
+**验收门槛**：下线任意 1 台节点后核心查询、调度、血缘服务持续可用；PDB 不被非计划中断击穿；副本跨节点分布；有状态服务完成至少一次主从切换和存储恢复演练。
+
+### 14.3 生产安全基线
+
+安全改造与 HA 同步规划，避免“先上线、后补安全”造成返工。
+
+| 层面 | 关键工作 |
+|---|---|
+| 身份与授权 | 统一 OIDC / LDAP；RBAC 最小权限；ServiceAccount token 按需挂载；临时提权与高敏操作审计 |
+| 工作负载隔离 | 启用 Pod Security Admission（baseline / restricted 分级）；NetworkPolicy 默认拒绝、按调用链放行；Seccomp、禁止特权与 root 容器 |
+| 数据与传输 | Secret 静态加密（KMS），凭据逐步迁入 Vault 或等价密钥管理；管理面、数据面全 TLS，内部服务按需 mTLS；证书自动轮换 |
+| 镜像供应链 | 私有仓库准入门禁；镜像签名与验签（如 cosign）；镜像漏洞扫描；禁止 `latest`，固定版本与 digest |
+| 审计与检测 | API Server 审计日志集中留存；关键命名空间运行时检测（如 Falco）；告警接入现有监控栈 |
+| 主机与节点 | 按 CIS Benchmark 加固，SSH、内核参数、SELinux / AppArmor、时间同步与磁盘安全纳入基线 |
+| 验收门槛 | kube-bench 高危项清零；未授权跨命名空间访问被拒；默认拒绝策略下业务调用正常；审计日志可回答“谁、在什么时间、对什么对象做了什么” |
+
+### 14.4 增加 Hudi 湖仓能力
+
+在现有 **Iceberg** 基础上并行引入 **Hudi**，形成双表格式能力，而不是替换 Iceberg。
+
+1. **兼容矩阵先行**：Hudi 与当前 Spark 3.5、Trino、SeaTunnel / Flink 的版本组合以联调结果为准，先验证读写兼容再固定版本。
+2. **写入链路**：基于 Spark 完成 Hudi COW（适合批量更新）与 MOR（适合近实时变更）两种表类型；覆盖 upsert 主键去重、分区策略、compaction、clean 与小文件治理。
+3. **查询链路**：Trino Hudi Connector 完成只读验证；SeaTunnel 或 Flink 至少打通一条写链路，为后续 CDC 入湖预留路径。
+4. **元数据并存**：明确 Hudi 的 catalog / Hive Sync 方案，与现有 Iceberg REST Catalog 共存；避免同一份数据双写造成口径不一致。
+5. **验收门槛**：同一份 PostgreSQL 源数据成功写入 Hudi；主键 upsert 不重复；MOR 表 compaction 后查询结果正确；Trino 可读；SeaTunnel / Flink 至少一条写入链路验证通过。
+
+### 14.5 建议推进顺序
+
+1. **硬件、网络与存储**：3 × 16C/64G、VIP / 负载均衡、共享或分布式存储，先消除单点基础。
+2. **控制面 HA 与备份恢复**：etcd 集群、快照、恢复演练、证书与时间同步。
+3. **工作负载多副本**：按组件角色扩至 3 副本，落地 PDB、反亲和与资源配额，替换 `local-path`。
+4. **生产安全基线**：RBAC、PSA、NetworkPolicy、审计、TLS、镜像扫描与验签。
+5. **Hudi 能力**：COW → MOR → 查询链路 → 与 Iceberg 共存，逐步接入现有数仓流程。
 
 ---
 
