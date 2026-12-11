@@ -1007,7 +1007,7 @@ kubectl -n datahub scale deploy dh-datahub-frontend dh-acryl-datahub-actions --r
 
 ## 十四、后续迭代方向：从学习环境走向生产基线
 
-当前版本验证的是“功能闭环”：在 3 台低配虚拟机上把 13 个组件串成一条真实数据链路。下一阶段的目标是**可长期运行、可故障恢复、可安全审计**，按以下四条主线推进。硬件升级先行，安全基线贯穿始终，不与高可用改造割裂。
+当前版本验证的是“功能闭环”：在 3 台低配虚拟机上把 13 个组件串成一条真实数据链路。下一阶段的目标是**可长期运行、可故障恢复、可安全审计**，按以下五条主线推进。硬件升级先行，安全基线贯穿始终，不与高可用改造割裂。
 
 ### 14.1 集群控制面全高可用（3 × 16C/64G）
 
@@ -1021,7 +1021,24 @@ kubectl -n datahub scale deploy dh-datahub-frontend dh-acryl-datahub-actions --r
 | 基础设施 | chrony 时间同步、DNS、证书、镜像仓库同步具备冗余；etcd 快照与恢复演练纳入例行运维 |
 | 验收门槛 | 任意 master 重启或宕机时，已有业务 Pod 不中断；quorum 内存活时通过 VIP 访问 API Server；etcd 失去 quorum 后按预期进入只读保护 |
 
-### 14.2 组件高可用与工作负载多副本
+### 14.2 Kubernetes 升级到最新稳定版
+
+当前集群为 **Kubernetes v1.25.0 + CentOS 7.9 + containerd 1.6.33**，已不适合继续承载生产化改造。升级目标应设为**实施时 Kubernetes 官方当前稳定版**，而不是一次性跨多个大版本直接升级。
+
+| 阶段 | 关键工作 |
+|---|---|
+| 兼容性评估 | 核对目标版本对操作系统、内核、containerd、CNI、CSI、Ingress、Metrics Server 及各 Operator 的支持矩阵；检查已移除 API 与 CRD 版本，提前修正 manifests |
+| 路线选择 | **优先在新硬件上重建集群**：使用受支持的操作系统与新版 containerd，按最新稳定版部署 3 控制面，再迁移工作负载；现有 CentOS 7 / 内核 3.10 组合不建议作为长期生产基线 |
+| 数据与配置备份 | 升级前备份 etcd 快照、kubeconfig、关键 namespace 的 Deployment/StatefulSet/Service/Ingress/PVC 定义、Helm values、Secret 引用关系与存储快照；验证备份可恢复 |
+| 集群重建 | 按官方升级矩阵选择受支持的 kubeadm / kubelet / containerd 版本；先建新集群并验证网络、存储、DNS、镜像拉取和监控，再分批迁移 |
+| 工作负载迁移 | 先迁移无状态服务，再迁移有状态组件；数据组件先完成存储复制与一致性校验，再切换访问入口；每批迁移保留原环境以便回退 |
+| 灰度切换 | 通过 DNS / VIP / Ingress 将业务入口切到新集群，观察错误率、延迟、Pod 重启与 PVC 状态；稳定后再下线旧集群 |
+| 回滚策略 | Kubernetes 官方不支持控制面降级，**回滚以切回旧集群和恢复存储快照为主**，不能依赖二进制降级；必须保留旧集群直到验收期结束 |
+| 验收门槛 | 所有节点 Ready；目标版本与组件支持矩阵一致；无已移除 API 报错；核心数仓链路、调度、血缘与监控全部通过；执行一次 etcd / 存储恢复演练和单节点故障切换 |
+
+如因条件限制必须原地升级，应严格按 `kubeadm upgrade plan` 逐次升级一个 minor 版本：先逐台升级 control-plane，再逐台 drain / upgrade worker，每步验证 etcd 健康、CoreDNS / CNI / 监控和业务可用性。**不要从 v1.25 直接跨多个大版本升级。**
+
+### 14.3 组件高可用与工作负载多副本
 
 “至少 3 副本”按组件角色实施，**无状态服务统一 3 副本，有状态服务按 quorum / leader 机制部署**，不把不同角色机械复制成三个相同实例。
 
@@ -1041,7 +1058,7 @@ kubectl -n datahub scale deploy dh-datahub-frontend dh-acryl-datahub-actions --r
 
 **验收门槛**：下线任意 1 台节点后核心查询、调度、血缘服务持续可用；PDB 不被非计划中断击穿；副本跨节点分布；有状态服务完成至少一次主从切换和存储恢复演练。
 
-### 14.3 生产安全基线
+### 14.4 生产安全基线
 
 安全改造与 HA 同步规划，避免“先上线、后补安全”造成返工。
 
@@ -1055,7 +1072,7 @@ kubectl -n datahub scale deploy dh-datahub-frontend dh-acryl-datahub-actions --r
 | 主机与节点 | 按 CIS Benchmark 加固，SSH、内核参数、SELinux / AppArmor、时间同步与磁盘安全纳入基线 |
 | 验收门槛 | kube-bench 高危项清零；未授权跨命名空间访问被拒；默认拒绝策略下业务调用正常；审计日志可回答“谁、在什么时间、对什么对象做了什么” |
 
-### 14.4 增加 Hudi 湖仓能力
+### 14.5 增加 Hudi 湖仓能力
 
 在现有 **Iceberg** 基础上并行引入 **Hudi**，形成双表格式能力，而不是替换 Iceberg。
 
@@ -1065,10 +1082,10 @@ kubectl -n datahub scale deploy dh-datahub-frontend dh-acryl-datahub-actions --r
 4. **元数据并存**：明确 Hudi 的 catalog / Hive Sync 方案，与现有 Iceberg REST Catalog 共存；避免同一份数据双写造成口径不一致。
 5. **验收门槛**：同一份 PostgreSQL 源数据成功写入 Hudi；主键 upsert 不重复；MOR 表 compaction 后查询结果正确；Trino 可读；SeaTunnel / Flink 至少一条写入链路验证通过。
 
-### 14.5 建议推进顺序
+### 14.6 建议推进顺序
 
 1. **硬件、网络与存储**：3 × 16C/64G、VIP / 负载均衡、共享或分布式存储，先消除单点基础。
-2. **控制面 HA 与备份恢复**：etcd 集群、快照、恢复演练、证书与时间同步。
+2. **Kubernetes 升级与控制面 HA**：在新基座上部署官方当前稳定版，3 控制面 + etcd quorum，完成备份恢复与故障切换演练。
 3. **工作负载多副本**：按组件角色扩至 3 副本，落地 PDB、反亲和与资源配额，替换 `local-path`。
 4. **生产安全基线**：RBAC、PSA、NetworkPolicy、审计、TLS、镜像扫描与验签。
 5. **Hudi 能力**：COW → MOR → 查询链路 → 与 Iceberg 共存，逐步接入现有数仓流程。
